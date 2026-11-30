@@ -1,0 +1,87 @@
+{
+  "style_id": "football_match_flow",
+  "name": "Football Match Flow",
+  "description": "Sport variant for football/soccer: steady low-jitter pan tracking with long look-ahead, full-pitch fallback, and broadcast scoreboard awareness.",
+  "version": "1.0.0",
+  "schema_version": 1,
+  "category": "sport_variant",
+  "supported_sports": ["football"],
+  "pacing": {
+    "output_mode": "combined",
+    "target_duration_ms": 32000,
+    "min_segment_duration_ms": 2000,
+    "max_segment_duration_ms": 24000,
+    "max_outputs": 3,
+    "pre_roll_ms": 750,
+    "post_roll_ms": 750
+  },
+  "transitions": {
+    "enabled": true,
+    "transition_type": "crossfade",
+    "duration_ms": 300
+  },
+  "zoom": {
+    "intensity_preset": "subtle",
+    "direction": "in",
+    "max_zoom": 1.08
+  },
+  "slow_motion": {
+    "frequency_preset": "peak_only",
+    "factor": 0.78,
+    "curve": "ease_in_out",
+    "low_fps_policy": "clamp_safe"
+  },
+  "typography": {
+    "title_template": "lower_third",
+    "title_animation": "fade",
+    "caption_animation": "fade",
+    "font_family": "Segoe UI",
+    "title_font_size": 42,
+    "caption_font_size": 38,
+    "text_color": "#FFFFFF",
+    "highlight_color": "#22C55E",
+    "stroke_color": "#0F172A",
+    "stroke_width": 3,
+    "box_color": "#0F172A",
+    "box_opacity": 0.70,
+    "title_anchor_y": 0.80,
+    "caption_anchor_y": 0.87,
+    "enable_title_by_default": false,
+    "default_title_text": "Match Build-up"
+  },
+  "color": {
+    "enabled": true,
+    "preset": "crisp_contrast",
+    "contrast": 1.06,
+    "brightness": 0.0,
+    "saturation": 1.08
+  },
+  "audio": {
+    "keep_commentary": true,
+    "gain_db": 0.0,
+    "loudness_normalize": true,
+    "target_lufs": -16.0,
+    "fade_in_ms": 250,
+    "fade_out_ms": 350,
+    "music_asset_path": "",
+    "music_license_attested": false,
+    "music_gain_db": -18.0,
+    "duck_under_commentary": true
+  },
+  "composition": {
+    "aspect_ratio": "9:16",
+    "framing_mode": "broadcast_aware",
+    "background_style": "blur",
+    "low_confidence_fallback": "fit_background",
+    "safe_area_percent": 8,
+    "auto_detect_scoreboard": true,
+    "max_movement_per_second": 0.30,
+    "look_ahead_ms": 650
+  },
+  "intensity": 1.0,
+  "prohibited_effects": [],
+  "required_capabilities": [],
+  "fallback_notes": "Automatically falls back to full-pitch blurred fit when play spreads widely across both wings.",
+  "is_builtin": true,
+  "source_note": "Built-in football sport variant."
+}

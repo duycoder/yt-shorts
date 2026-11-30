@@ -1,0 +1,87 @@
+{
+  "style_id": "cinematic_sports",
+  "name": "Cinematic Sports",
+  "description": "Restrained dramatic grading, deliberate pacing, gentle crossfades, and selective slow motion on peak action.",
+  "version": "1.0.0",
+  "schema_version": 1,
+  "category": "cinematic",
+  "supported_sports": ["general", "football", "basketball", "badminton", "tennis"],
+  "pacing": {
+    "output_mode": "combined",
+    "target_duration_ms": 35000,
+    "min_segment_duration_ms": 2000,
+    "max_segment_duration_ms": 25000,
+    "max_outputs": 3,
+    "pre_roll_ms": 500,
+    "post_roll_ms": 600
+  },
+  "transitions": {
+    "enabled": true,
+    "transition_type": "crossfade",
+    "duration_ms": 400
+  },
+  "zoom": {
+    "intensity_preset": "subtle",
+    "direction": "in",
+    "max_zoom": 1.08
+  },
+  "slow_motion": {
+    "frequency_preset": "peak_only",
+    "factor": 0.72,
+    "curve": "ease_in_out",
+    "low_fps_policy": "clamp_safe"
+  },
+  "typography": {
+    "title_template": "lower_third",
+    "title_animation": "fade",
+    "caption_animation": "fade",
+    "font_family": "Segoe UI",
+    "title_font_size": 40,
+    "caption_font_size": 36,
+    "text_color": "#F8FAFC",
+    "highlight_color": "#E2E8F0",
+    "stroke_color": "#0F172A",
+    "stroke_width": 2,
+    "box_color": "#0F172A",
+    "box_opacity": 0.65,
+    "title_anchor_y": 0.80,
+    "caption_anchor_y": 0.88,
+    "enable_title_by_default": false,
+    "default_title_text": "Key Moment"
+  },
+  "color": {
+    "enabled": true,
+    "preset": "crisp_contrast",
+    "contrast": 1.10,
+    "brightness": -0.01,
+    "saturation": 0.96
+  },
+  "audio": {
+    "keep_commentary": true,
+    "gain_db": 0.0,
+    "loudness_normalize": true,
+    "target_lufs": -16.0,
+    "fade_in_ms": 350,
+    "fade_out_ms": 450,
+    "music_asset_path": "",
+    "music_license_attested": false,
+    "music_gain_db": -18.0,
+    "duck_under_commentary": true
+  },
+  "composition": {
+    "aspect_ratio": "9:16",
+    "framing_mode": "smart_track",
+    "background_style": "blur",
+    "low_confidence_fallback": "fit_background",
+    "safe_area_percent": 8,
+    "auto_detect_scoreboard": false,
+    "max_movement_per_second": 0.34,
+    "look_ahead_ms": 600
+  },
+  "intensity": 1.0,
+  "prohibited_effects": [],
+  "required_capabilities": ["high_fps_slowmo"],
+  "fallback_notes": "If source FPS is below 50 fps, slow motion clamps smoothly to >=24 effective fps.",
+  "is_builtin": true,
+  "source_note": "Built-in starting preset; review and tune to your footage."
+}

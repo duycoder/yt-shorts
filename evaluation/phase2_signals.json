@@ -1,0 +1,43 @@
+{
+  "fixture_type": "synthetic timestamped signals",
+  "notice": "These legal synthetic fixtures validate grouping and timestamp math only. They do not represent a real sport or measure sports-action accuracy.",
+  "duration_ms": 6000,
+  "analysis": {
+    "sport": "general",
+    "sensitivity": "balanced",
+    "sample_interval_ms": 1000,
+    "pre_roll_ms": 1000,
+    "post_roll_ms": 1000,
+    "merge_gap_ms": 500
+  },
+  "cases": [
+    {
+      "id": "isolated_visual_burst",
+      "audio_present": false,
+      "visuals": [
+        {"timestamp_ms": 0, "motion": 0.0, "motion_change": 0.0, "scene_change": 0.0},
+        {"timestamp_ms": 1000, "motion": 0.05, "motion_change": 0.1, "scene_change": 0.0},
+        {"timestamp_ms": 2000, "motion": 0.9, "motion_change": 0.9, "scene_change": 0.1},
+        {"timestamp_ms": 3000, "motion": 0.85, "motion_change": 0.2, "scene_change": 0.0},
+        {"timestamp_ms": 4000, "motion": 0.05, "motion_change": 0.9, "scene_change": 0.0},
+        {"timestamp_ms": 5000, "motion": 0.0, "motion_change": 0.1, "scene_change": 0.0}
+      ],
+      "audio": [],
+      "expected_ranges_ms": [[1000, 5000]]
+    },
+    {
+      "id": "static_silent_source",
+      "audio_present": true,
+      "visuals": [
+        {"timestamp_ms": 0, "motion": 0.0, "motion_change": 0.0, "scene_change": 0.0},
+        {"timestamp_ms": 1000, "motion": 0.0, "motion_change": 0.0, "scene_change": 0.0},
+        {"timestamp_ms": 2000, "motion": 0.0, "motion_change": 0.0, "scene_change": 0.0},
+        {"timestamp_ms": 3000, "motion": 0.0, "motion_change": 0.0, "scene_change": 0.0},
+        {"timestamp_ms": 4000, "motion": 0.0, "motion_change": 0.0, "scene_change": 0.0},
+        {"timestamp_ms": 5000, "motion": 0.0, "motion_change": 0.0, "scene_change": 0.0}
+      ],
+      "audio": [],
+      "expected_ranges_ms": []
+    }
+  ]
+}

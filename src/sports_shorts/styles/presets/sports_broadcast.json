@@ -1,0 +1,87 @@
+{
+  "style_id": "sports_broadcast",
+  "name": "Sports Broadcast",
+  "description": "Preserve original broadcast context and detected scoreboards with clean hard cuts and minimal overlays.",
+  "version": "1.0.0",
+  "schema_version": 1,
+  "category": "broadcast",
+  "supported_sports": ["general", "football", "basketball", "badminton", "tennis"],
+  "pacing": {
+    "output_mode": "combined",
+    "target_duration_ms": 35000,
+    "min_segment_duration_ms": 2000,
+    "max_segment_duration_ms": 30000,
+    "max_outputs": 3,
+    "pre_roll_ms": 500,
+    "post_roll_ms": 500
+  },
+  "transitions": {
+    "enabled": false,
+    "transition_type": "hard_cut",
+    "duration_ms": 0
+  },
+  "zoom": {
+    "intensity_preset": "off",
+    "direction": "in",
+    "max_zoom": 1.0
+  },
+  "slow_motion": {
+    "frequency_preset": "off",
+    "factor": 1.0,
+    "curve": "constant",
+    "low_fps_policy": "skip_with_warning"
+  },
+  "typography": {
+    "title_template": "lower_third",
+    "title_animation": "fade",
+    "caption_animation": "none",
+    "font_family": "Segoe UI",
+    "title_font_size": 38,
+    "caption_font_size": 36,
+    "text_color": "#FFFFFF",
+    "highlight_color": "#38BDF8",
+    "stroke_color": "#0F172A",
+    "stroke_width": 2,
+    "box_color": "#0F172A",
+    "box_opacity": 0.72,
+    "title_anchor_y": 0.82,
+    "caption_anchor_y": 0.88,
+    "enable_title_by_default": false,
+    "default_title_text": "Match Replay"
+  },
+  "color": {
+    "enabled": false,
+    "preset": "none",
+    "contrast": 1.0,
+    "brightness": 0.0,
+    "saturation": 1.0
+  },
+  "audio": {
+    "keep_commentary": true,
+    "gain_db": 0.0,
+    "loudness_normalize": true,
+    "target_lufs": -16.0,
+    "fade_in_ms": 150,
+    "fade_out_ms": 200,
+    "music_asset_path": "",
+    "music_license_attested": false,
+    "music_gain_db": -22.0,
+    "duck_under_commentary": true
+  },
+  "composition": {
+    "aspect_ratio": "9:16",
+    "framing_mode": "broadcast_aware",
+    "background_style": "blur",
+    "low_confidence_fallback": "fit_background",
+    "safe_area_percent": 8,
+    "auto_detect_scoreboard": true,
+    "max_movement_per_second": 0.35,
+    "look_ahead_ms": 550
+  },
+  "intensity": 1.0,
+  "prohibited_effects": ["zoom", "speed_change", "freeze_frame"],
+  "required_capabilities": [],
+  "fallback_notes": "Retains full landscape frame with blurred fill whenever a protected scoreboard exceeds 9:16 crop width.",
+  "is_builtin": true,
+  "source_note": "Built-in starting preset designed for broadcast fidelity."
+}

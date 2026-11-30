@@ -1,0 +1,87 @@
+{
+  "style_id": "storytelling",
+  "name": "Storytelling",
+  "description": "Setup, context, climax, and payoff sequencing with generous pre/post-roll, smooth crossfades, and clean caption layout.",
+  "version": "1.0.0",
+  "schema_version": 1,
+  "category": "storytelling",
+  "supported_sports": ["general", "football", "basketball", "badminton", "tennis"],
+  "pacing": {
+    "output_mode": "combined",
+    "target_duration_ms": 45000,
+    "min_segment_duration_ms": 2500,
+    "max_segment_duration_ms": 25000,
+    "max_outputs": 2,
+    "pre_roll_ms": 1000,
+    "post_roll_ms": 800
+  },
+  "transitions": {
+    "enabled": true,
+    "transition_type": "crossfade",
+    "duration_ms": 350
+  },
+  "zoom": {
+    "intensity_preset": "subtle",
+    "direction": "in",
+    "max_zoom": 1.08
+  },
+  "slow_motion": {
+    "frequency_preset": "peak_only",
+    "factor": 0.78,
+    "curve": "ease_in_out",
+    "low_fps_policy": "clamp_safe"
+  },
+  "typography": {
+    "title_template": "lower_third",
+    "title_animation": "slide_up",
+    "caption_animation": "fade",
+    "font_family": "Segoe UI",
+    "title_font_size": 42,
+    "caption_font_size": 38,
+    "text_color": "#FFFFFF",
+    "highlight_color": "#FDE047",
+    "stroke_color": "#111827",
+    "stroke_width": 3,
+    "box_color": "#1E293B",
+    "box_opacity": 0.74,
+    "title_anchor_y": 0.78,
+    "caption_anchor_y": 0.86,
+    "enable_title_by_default": true,
+    "default_title_text": "How the Sequence Unfolded"
+  },
+  "color": {
+    "enabled": true,
+    "preset": "clean_neutral",
+    "contrast": 1.04,
+    "brightness": 0.01,
+    "saturation": 0.98
+  },
+  "audio": {
+    "keep_commentary": true,
+    "gain_db": 0.0,
+    "loudness_normalize": true,
+    "target_lufs": -16.0,
+    "fade_in_ms": 300,
+    "fade_out_ms": 400,
+    "music_asset_path": "",
+    "music_license_attested": false,
+    "music_gain_db": -18.0,
+    "duck_under_commentary": true
+  },
+  "composition": {
+    "aspect_ratio": "9:16",
+    "framing_mode": "smart_track",
+    "background_style": "blur",
+    "low_confidence_fallback": "fit_background",
+    "safe_area_percent": 9,
+    "auto_detect_scoreboard": false,
+    "max_movement_per_second": 0.38,
+    "look_ahead_ms": 550
+  },
+  "intensity": 1.0,
+  "prohibited_effects": [],
+  "required_capabilities": [],
+  "fallback_notes": "Keeps commentary intact by default; music stays off unless user selects a licensed local file.",
+  "is_builtin": true,
+  "source_note": "Built-in starting preset for narrative sequences."
+}

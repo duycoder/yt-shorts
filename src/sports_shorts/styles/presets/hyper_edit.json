@@ -1,0 +1,87 @@
+{
+  "style_id": "hyper_edit",
+  "name": "Hyper Edit",
+  "description": "Fast hard cuts with selective speed ramps and pulse zoom on top peaks without obscuring play.",
+  "version": "1.0.0",
+  "schema_version": 1,
+  "category": "hyper",
+  "supported_sports": ["general", "basketball", "football", "badminton", "tennis"],
+  "pacing": {
+    "output_mode": "multiple_shorts",
+    "target_duration_ms": 18000,
+    "min_segment_duration_ms": 1000,
+    "max_segment_duration_ms": 10000,
+    "max_outputs": 5,
+    "pre_roll_ms": 100,
+    "post_roll_ms": 150
+  },
+  "transitions": {
+    "enabled": false,
+    "transition_type": "hard_cut",
+    "duration_ms": 0
+  },
+  "zoom": {
+    "intensity_preset": "strong",
+    "direction": "pulse",
+    "max_zoom": 1.22
+  },
+  "slow_motion": {
+    "frequency_preset": "selective",
+    "factor": 0.70,
+    "curve": "ramp_in",
+    "low_fps_policy": "clamp_safe"
+  },
+  "typography": {
+    "title_template": "callout",
+    "title_animation": "pop",
+    "caption_animation": "pop",
+    "font_family": "Segoe UI",
+    "title_font_size": 48,
+    "caption_font_size": 42,
+    "text_color": "#FFFFFF",
+    "highlight_color": "#FB923C",
+    "stroke_color": "#09090B",
+    "stroke_width": 4,
+    "box_color": "#09090B",
+    "box_opacity": 0.76,
+    "title_anchor_y": 0.22,
+    "caption_anchor_y": 0.82,
+    "enable_title_by_default": false,
+    "default_title_text": "Fast Sequence"
+  },
+  "color": {
+    "enabled": true,
+    "preset": "crisp_contrast",
+    "contrast": 1.12,
+    "brightness": 0.01,
+    "saturation": 1.12
+  },
+  "audio": {
+    "keep_commentary": true,
+    "gain_db": 1.5,
+    "loudness_normalize": true,
+    "target_lufs": -14.0,
+    "fade_in_ms": 100,
+    "fade_out_ms": 200,
+    "music_asset_path": "",
+    "music_license_attested": false,
+    "music_gain_db": -14.0,
+    "duck_under_commentary": true
+  },
+  "composition": {
+    "aspect_ratio": "9:16",
+    "framing_mode": "smart_track",
+    "background_style": "blur",
+    "low_confidence_fallback": "fit_background",
+    "safe_area_percent": 8,
+    "auto_detect_scoreboard": false,
+    "max_movement_per_second": 0.58,
+    "look_ahead_ms": 400
+  },
+  "intensity": 1.0,
+  "prohibited_effects": [],
+  "required_capabilities": ["high_fps_slowmo"],
+  "fallback_notes": "Selective zoom and speed ramps never trigger on every segment; low-FPS sources clamp safely.",
+  "is_builtin": true,
+  "source_note": "Built-in starting preset for fast-paced highlights."
+}

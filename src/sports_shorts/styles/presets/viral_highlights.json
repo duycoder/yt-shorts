@@ -1,0 +1,87 @@
+{
+  "style_id": "viral_highlights",
+  "name": "Viral Highlights",
+  "description": "Energetic pacing, bold high-contrast headline and captions, selective peak zoom, and normalized punchy audio.",
+  "version": "1.0.0",
+  "schema_version": 1,
+  "category": "viral",
+  "supported_sports": ["general", "basketball", "football", "badminton", "tennis"],
+  "pacing": {
+    "output_mode": "multiple_shorts",
+    "target_duration_ms": 22000,
+    "min_segment_duration_ms": 1500,
+    "max_segment_duration_ms": 15000,
+    "max_outputs": 5,
+    "pre_roll_ms": 200,
+    "post_roll_ms": 250
+  },
+  "transitions": {
+    "enabled": false,
+    "transition_type": "hard_cut",
+    "duration_ms": 0
+  },
+  "zoom": {
+    "intensity_preset": "moderate",
+    "direction": "pulse",
+    "max_zoom": 1.15
+  },
+  "slow_motion": {
+    "frequency_preset": "peak_only",
+    "factor": 0.78,
+    "curve": "ease_in_out",
+    "low_fps_policy": "clamp_safe"
+  },
+  "typography": {
+    "title_template": "top_headline",
+    "title_animation": "slide_up",
+    "caption_animation": "pop",
+    "font_family": "Segoe UI",
+    "title_font_size": 50,
+    "caption_font_size": 44,
+    "text_color": "#FFFFFF",
+    "highlight_color": "#FACC15",
+    "stroke_color": "#111827",
+    "stroke_width": 4,
+    "box_color": "#111827",
+    "box_opacity": 0.78,
+    "title_anchor_y": 0.13,
+    "caption_anchor_y": 0.82,
+    "enable_title_by_default": true,
+    "default_title_text": "Top Highlight"
+  },
+  "color": {
+    "enabled": true,
+    "preset": "vibrant_court",
+    "contrast": 1.07,
+    "brightness": 0.01,
+    "saturation": 1.14
+  },
+  "audio": {
+    "keep_commentary": true,
+    "gain_db": 1.0,
+    "loudness_normalize": true,
+    "target_lufs": -14.0,
+    "fade_in_ms": 150,
+    "fade_out_ms": 250,
+    "music_asset_path": "",
+    "music_license_attested": false,
+    "music_gain_db": -15.0,
+    "duck_under_commentary": true
+  },
+  "composition": {
+    "aspect_ratio": "9:16",
+    "framing_mode": "smart_track",
+    "background_style": "blur",
+    "low_confidence_fallback": "fit_background",
+    "safe_area_percent": 9,
+    "auto_detect_scoreboard": false,
+    "max_movement_per_second": 0.50,
+    "look_ahead_ms": 450
+  },
+  "intensity": 1.0,
+  "prohibited_effects": [],
+  "required_capabilities": ["audio_stream"],
+  "fallback_notes": "Preserves user captions when present; video-only sources skip commentary loudness processing.",
+  "is_builtin": true,
+  "source_note": "Built-in starting preset; no claim of universal trend performance."
+}
