@@ -8,7 +8,13 @@ version = "0.1.0"
 description = "A local-first Windows desktop app for authorized sports video analysis and highlight review."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["PySide6>=6.7,<7"]
+dependencies = [
+    "PySide6>=6.7,<7",
+    "numpy>=1.26,<3",
+    "scipy>=1.13,<2",
+    "soundfile>=0.12,<1",
+    "librosa>=0.10.2,<1",
+]
 
 [project.scripts]
 ai-sports-shorts = "sports_shorts.app.main:main"
@@ -20,4 +26,4 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-sports_shorts = ["styles/presets/*.json"]
+sports_shorts = ["styles/presets/*.json", "rally_hud/*.json"]

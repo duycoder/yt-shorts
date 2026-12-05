@@ -16,6 +16,7 @@ from sports_shorts.core.contracts import (
     PiecewiseTimeMapping,
 )
 from sports_shorts.editing.models import EditPlan
+from sports_shorts.rally_hud.config import RallyHudConfig
 
 
 class OutputMode(StrEnum):
@@ -53,6 +54,7 @@ class RenderConfig:
     edit_plan: EditPlan = field(default_factory=EditPlan)
     style_metadata: dict[str, Any] | None = None
     output_filenames: tuple[str, ...] | None = None
+    rally_hud: RallyHudConfig = field(default_factory=RallyHudConfig)
 
     def __post_init__(self) -> None:
         if not str(self.output_directory).strip():

@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import TYPE_CHECKING, Callable, Sequence
 
 from sports_shorts.clips.models import ClipSegment
 from sports_shorts.editing.models import TextAnimation, ZoomDirection, ZoomOperation
 from sports_shorts.editing.planner import PreparedCompositionEdits
+
+if TYPE_CHECKING:
+    from sports_shorts.rally_hud.service import PreparedRallyHud
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +31,7 @@ def compile_ffmpeg_edit_graph(
     segment_bindings: Sequence[tuple[int, int]] | None = None,
     source_input_count: int = 1,
     source_fps: float | None = None,
+    prepared_rally_hud: PreparedRallyHud | None = None,
 ) -> CompiledEditFilterGraph:
     """Compile a complete FFmpeg filter_complex string and extra input flags for Phase 5."""
     if len(overlay_png_paths) != len(prepared.placed_overlays):
@@ -50,6 +54,15 @@ def compile_ffmpeg_edit_graph(
         music_input_idx = source_input_count + len(overlay_png_paths)
         music_path = Path(prepared.music_track.asset_path).expanduser().resolve()
         extra_inputs.extend(["-stream_loop", "-1", "-i", str(music_path)])
+    smash_sfx_idx: int | None = None
+    if (
+        source_has_audio
+        and prepared_rally_hud is not None
+        and prepared_rally_hud.smash_sfx_wav_path is not None
+        and prepared_rally_hud.smash_sfx_wav_path.is_file()
+    ):
+        smash_sfx_idx = source_input_count + len(overlay_png_paths) + (1 if music_input_idx is not None else 0)
+        extra_inputs.extend(["-i", str(prepared_rally_hud.smash_sfx_wav_path.resolve())])
 
     filters: list[str] = []
 
@@ -201,8 +214,10 @@ def compile_ffmpeg_edit_graph(
         output_frame_rate=output_frame_rate,
         source_input_count=source_input_count,
         music_input_idx=music_input_idx,
+        smash_sfx_idx=smash_sfx_idx,
         source_fps=source_fps,
         apply_fast_fps_interp=True,
+        prepared_rally_hud=prepared_rally_hud,
     )
 
 
@@ -371,6 +386,7 @@ def compile_post_optical_flow_edit_graph(
     source_has_audio: bool,
     output_frame_rate: int,
     overlay_png_paths: Sequence[Path],
+    prepared_rally_hud: PreparedRallyHud | None = None,
 ) -> CompiledEditFilterGraph:
     """Compile Stages 4–5 (Lanczos upscale + Zoom + Color + crisp Text Overlays + Audio) after Optical Flow."""
     if len(overlay_png_paths) != len(prepared.placed_overlays):
@@ -388,6 +404,15 @@ def compile_post_optical_flow_edit_graph(
         music_input_idx = source_input_count + len(overlay_png_paths)
         music_path = Path(prepared.music_track.asset_path).expanduser().resolve()
         extra_inputs.extend(["-stream_loop", "-1", "-i", str(music_path)])
+    smash_sfx_idx: int | None = None
+    if (
+        source_has_audio
+        and prepared_rally_hud is not None
+        and prepared_rally_hud.smash_sfx_wav_path is not None
+        and prepared_rally_hud.smash_sfx_wav_path.is_file()
+    ):
+        smash_sfx_idx = source_input_count + len(overlay_png_paths) + (1 if music_input_idx is not None else 0)
+        extra_inputs.extend(["-i", str(prepared_rally_hud.smash_sfx_wav_path.resolve())])
 
     filters = [f"[0:v]scale={out_w}:{out_h}:flags=lanczos,setsar=1[vup]"]
     a_timed = "[1:a:0]" if source_has_audio else None
@@ -401,8 +426,10 @@ def compile_post_optical_flow_edit_graph(
         output_frame_rate=output_frame_rate,
         source_input_count=source_input_count,
         music_input_idx=music_input_idx,
+        smash_sfx_idx=smash_sfx_idx,
         source_fps=float(output_frame_rate),
         apply_fast_fps_interp=False,
+        prepared_rally_hud=prepared_rally_hud,
     )
 
 
@@ -419,6 +446,8 @@ def _finalize_post_timing_graph(
     music_input_idx: int | None,
     source_fps: float | None,
     apply_fast_fps_interp: bool,
+    smash_sfx_idx: int | None = None,
+    prepared_rally_hud: PreparedRallyHud | None = None,
 ) -> CompiledEditFilterGraph:
     comp = prepared.composition
     out_w = int(comp.output_profile.get("width", 1080))
@@ -557,6 +586,22 @@ def _finalize_post_timing_graph(
             )
         cur_v = next_v
 
+    if prepared_rally_hud is not None and prepared_rally_hud.config.is_enabled:
+        from sports_shorts.rally_hud.progress_bar import build_rally_hud_filter_stages
+
+        hud_fps = float(output_frame_rate or source_fps or prepared.effective_fps or 30.0)
+        hud_filters, cur_v = build_rally_hud_filter_stages(
+            cur_v,
+            output_width=out_w,
+            output_height=out_h,
+            duration_s=max(0.05, prepared.final_duration_ms / 1_000.0),
+            config=prepared_rally_hud.config,
+            ass_path=prepared_rally_hud.ass_path,
+            hit_timestamps=prepared_rally_hud.hit_timestamps,
+            fps=hud_fps,
+        )
+        filters.extend(hud_filters)
+
     fps_tail = f"fps=fps={output_frame_rate}," if output_frame_rate is not None else ""
     filters.append(f"{cur_v}{fps_tail}format=yuv420p,setsar=1[vfinal]")
 
@@ -609,7 +654,25 @@ def _finalize_post_timing_graph(
                 )
             cur_a = "[amixout]"
 
+        if smash_sfx_idx is not None:
+            filters.append(
+                f"{cur_a}[{smash_sfx_idx}:a:0]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+                "alimiter=limit=0.95:attack=5:release=50[asmashout]"
+            )
+            cur_a = "[asmashout]"
+
         fade_parts = _audio_fade_parts(fade_op, final_s)
+        if (
+            not fade_parts
+            and prepared_rally_hud is not None
+            and prepared_rally_hud.config.loop_audio_polish
+            and final_s >= 0.40
+        ):
+            loop_d = min(0.070, final_s / 6.0)
+            fade_parts = [
+                f"afade=t=in:st=0:d={loop_d:.3f}",
+                f"afade=t=out:st={max(0.0, final_s - loop_d):.3f}:d={loop_d:.3f}",
+            ]
         trim_lock = f"atrim=duration={final_s:.3f},asetpts=PTS-STARTPTS"
         if fade_parts:
             filters.append(f"{cur_a}{trim_lock},{','.join(fade_parts)}[afinal]")

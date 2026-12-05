@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMessageBox,
@@ -58,6 +59,7 @@ from sports_shorts.highlights.models import CandidateStatus, HighlightCandidate,
 from sports_shorts.highlights.repository import AnalysisRepository
 from sports_shorts.media.models import MediaSource
 from sports_shorts.projects.repository import ProjectRepository
+from sports_shorts.rally_hud.config import ProgressBarMode, RallyHudConfig
 
 
 _PROGRESS_BAR_STYLE = (
@@ -544,6 +546,93 @@ class ClipGenerationDialog(QDialog):
         self.text_overlays_button = QPushButton(_text_overlays_summary(self.edit_plan))
         self.text_overlays_button.clicked.connect(self._edit_text_overlays)
         settings.addRow("Text overlays", self._row_with_help(self.text_overlays_button, "text_overlays"))
+
+        hud_row = QHBoxLayout()
+        hud_row.setSpacing(8)
+        self.hit_counter_checkbox = QCheckBox("Hit Counter")
+        self.hit_counter_checkbox.setChecked(False)
+        self.hit_counter_checkbox.setToolTip(
+            "Detect shuttlecock hits via audio onset (HPSS + Butterworth) and burn an animated ASS hit counter."
+        )
+        self.hit_position_combo = QComboBox()
+        self.hit_position_combo.addItem("Bottom (Safe)", 0.68)
+        self.hit_position_combo.addItem("Top", 0.13)
+        self.hit_position_combo.setToolTip(
+            "Hit Counter vertical placement inside the YouTube Shorts safe zone (Bottom is above the bottom 25% UI)."
+        )
+        self.hit_position_combo.setEnabled(False)
+        self.hit_label_combo = QComboBox()
+        self.hit_label_combo.addItem("HITS: 1", "HITS: {count}")
+        self.hit_label_combo.addItem("SHOT 1", "SHOT {count}")
+        self.hit_label_combo.setToolTip("Counter label style on screen (HITS: 1 or SHOT 1).")
+        self.hit_label_combo.setEnabled(False)
+        self.progress_bar_checkbox = QCheckBox("Progress Bar")
+        self.progress_bar_checkbox.setChecked(False)
+        self.progress_bar_checkbox.setToolTip(
+            "Render a slim rally progress bar in the YouTube Shorts safe zone via FFmpeg filter_complex."
+        )
+        self.progress_style_combo = QComboBox()
+        self.progress_style_combo.addItem("Smooth", ProgressBarMode.SMOOTH.value)
+        self.progress_style_combo.addItem("Stepped (per hit)", ProgressBarMode.STEPPED.value)
+        self.progress_style_combo.setEnabled(False)
+        self.hud_delta_spin = QDoubleSpinBox()
+        self.hud_delta_spin.setRange(0.05, 1.00)
+        self.hud_delta_spin.setSingleStep(0.01)
+        self.hud_delta_spin.setDecimals(2)
+        self.hud_delta_spin.setValue(0.15)
+        self.hud_delta_spin.setPrefix("Δ ")
+        self.hud_delta_spin.setToolTip("Audio onset peak-picking delta threshold (default 0.15).")
+        self.hud_delta_spin.setEnabled(False)
+        self.hit_counter_checkbox.toggled.connect(self._sync_rally_hud_controls)
+        self.progress_bar_checkbox.toggled.connect(self._sync_rally_hud_controls)
+        self.progress_style_combo.currentIndexChanged.connect(self._sync_rally_hud_controls)
+        hud_row.addWidget(self.hit_counter_checkbox)
+        hud_row.addWidget(self.hit_position_combo)
+        hud_row.addWidget(self.hit_label_combo)
+        hud_row.addWidget(self.progress_bar_checkbox)
+        hud_row.addWidget(self.progress_style_combo)
+        hud_row.addWidget(self.hud_delta_spin)
+        settings.addRow("Rally HUD", hud_row)
+
+        growth_row = QHBoxLayout()
+        growth_row.setSpacing(8)
+        self.tight_trim_checkbox = QCheckBox("Tight Cut && Loop")
+        self.tight_trim_checkbox.setChecked(False)
+        self.tight_trim_checkbox.setToolTip(
+            "Snap clip start to first rally hit (-0.5s) and cut right after final shot (+0.75s) with seamless loop audio polish."
+        )
+        self.smash_sfx_checkbox = QCheckBox("Smash SFX")
+        self.smash_sfx_checkbox.setChecked(False)
+        self.smash_sfx_checkbox.setToolTip(
+            "Mix a subtle, royalty-free procedural punch SFX onto the top 1–3 hardest smashes."
+        )
+        self.yt_metadata_checkbox = QCheckBox("YT Titles && Plan")
+        self.yt_metadata_checkbox.setChecked(False)
+        self.yt_metadata_checkbox.setToolTip(
+            "Export curiosity-driven YouTube titles (.youtube.txt/.json) and spaced daily upload schedule (publish_schedule.md/.csv)."
+        )
+        self.publish_pace_combo = QComboBox()
+        self.publish_pace_combo.addItem("1/day (Week 1)", 1)
+        self.publish_pace_combo.addItem("2/day", 2)
+        self.publish_pace_combo.setToolTip("Daily upload cadence for generated publish_schedule.md/.csv.")
+        self.publish_pace_combo.setEnabled(False)
+        self.tight_trim_checkbox.toggled.connect(self._sync_rally_hud_controls)
+        self.smash_sfx_checkbox.toggled.connect(self._sync_rally_hud_controls)
+        self.yt_metadata_checkbox.toggled.connect(self._sync_rally_hud_controls)
+        growth_row.addWidget(self.tight_trim_checkbox)
+        growth_row.addWidget(self.smash_sfx_checkbox)
+        growth_row.addWidget(self.yt_metadata_checkbox)
+        growth_row.addWidget(self.publish_pace_combo)
+        growth_row.addStretch(1)
+        settings.addRow("Shorts Retention", growth_row)
+
+        self.best_moment_edit = QLineEdit()
+        self.best_moment_edit.setPlaceholderText("Optional best moment for YT title (e.g. Insane diving save!)")
+        self.best_moment_edit.setToolTip(
+            "Week 3 helper: describe the best moment in 3–6 words to lead the generated YouTube title & Frame-1 hook."
+        )
+        self.best_moment_edit.setEnabled(False)
+        settings.addRow("Best moment", self.best_moment_edit)
         left.addLayout(settings)
 
         self.advanced_timing_toggle_button = QPushButton("")
@@ -632,10 +721,21 @@ class ClipGenerationDialog(QDialog):
         self.delete_output_button.setEnabled(False)
         self.open_folder_button = QPushButton("Open folder")
         self.open_folder_button.clicked.connect(self._open_export_folder)
+        self.copy_yt_title_button = QPushButton("Copy YT Title")
+        self.copy_yt_title_button.clicked.connect(self._copy_selected_yt_title)
+        self.copy_yt_title_button.setEnabled(False)
+        self.open_publish_plan_button = QPushButton("Upload Plan")
+        self.open_publish_plan_button.clicked.connect(self._open_publish_plan)
+        self.open_publish_plan_button.setEnabled(False)
+        self.player_market_button = QPushButton("Player Market…")
+        self.player_market_button.clicked.connect(self._open_player_market)
         preview_row.addWidget(self.play_button)
         preview_row.addWidget(self.edit_output_text_button)
         preview_row.addWidget(self.delete_output_button)
         preview_row.addWidget(self.open_folder_button)
+        preview_row.addWidget(self.copy_yt_title_button)
+        preview_row.addWidget(self.open_publish_plan_button)
+        preview_row.addWidget(self.player_market_button)
         preview_row.addStretch(1)
         right.addLayout(preview_row)
         self.output_details = QLabel("No export selected.")
@@ -1050,6 +1150,23 @@ class ClipGenerationDialog(QDialog):
                 widget.setValue(val)
                 widget.blockSignals(False)
 
+        if profile.style_id == "shorts_viral_loop":
+            self.hit_counter_checkbox.setChecked(True)
+            bot_idx = self.hit_position_combo.findData(0.68)
+            if bot_idx >= 0:
+                self.hit_position_combo.setCurrentIndex(bot_idx)
+            shot_idx = self.hit_label_combo.findData("SHOT {count}")
+            if shot_idx >= 0:
+                self.hit_label_combo.setCurrentIndex(shot_idx)
+            self.progress_bar_checkbox.setChecked(True)
+            self.tight_trim_checkbox.setChecked(True)
+            self.smash_sfx_checkbox.setChecked(True)
+            self.yt_metadata_checkbox.setChecked(True)
+            pace_idx = self.publish_pace_combo.findData(1)
+            if pace_idx >= 0:
+                self.publish_pace_combo.setCurrentIndex(pace_idx)
+            self._sync_rally_hud_controls()
+
         self.style_button.setText(tr(f"Style: {profile.name} v{profile.version} ({round(intensity * 100)}%)…"))
         self.composition_button.setText(tr(_composition_summary(self.composition_config)))
         self.effects_button.setText(tr(_effects_summary(self.edit_plan)))
@@ -1225,6 +1342,47 @@ class ClipGenerationDialog(QDialog):
             composition=self.composition_config,
             edit_plan=self.edit_plan,
             style_metadata=self.active_style_metadata,
+            rally_hud=self._rally_hud_config(),
+        )
+
+    def _sync_rally_hud_controls(self) -> None:
+        bar_on = self.progress_bar_checkbox.isChecked()
+        hit_on = self.hit_counter_checkbox.isChecked()
+        tight_on = self.tight_trim_checkbox.isChecked()
+        sfx_on = self.smash_sfx_checkbox.isChecked()
+        yt_on = self.yt_metadata_checkbox.isChecked()
+        self.hit_position_combo.setEnabled(hit_on)
+        self.hit_label_combo.setEnabled(hit_on)
+        self.progress_style_combo.setEnabled(bar_on)
+        self.publish_pace_combo.setEnabled(yt_on)
+        self.best_moment_edit.setEnabled(yt_on)
+        stepped = bar_on and self.progress_style_combo.currentData() == ProgressBarMode.STEPPED.value
+        self.hud_delta_spin.setEnabled(hit_on or stepped or tight_on or sfx_on or yt_on)
+
+    def _rally_hud_config(self) -> RallyHudConfig:
+        hit_on = self.hit_counter_checkbox.isChecked()
+        bar_on = self.progress_bar_checkbox.isChecked()
+        tight_on = self.tight_trim_checkbox.isChecked()
+        sfx_on = self.smash_sfx_checkbox.isChecked()
+        yt_on = self.yt_metadata_checkbox.isChecked()
+        if not hit_on and not bar_on and not tight_on and not sfx_on and not yt_on:
+            return RallyHudConfig()
+        counter_y = float(self.hit_position_combo.currentData() or 0.68)
+        counter_fmt = str(self.hit_label_combo.currentData() or "HITS: {count}")
+        max_per_day = int(self.publish_pace_combo.currentData() or 1)
+        return RallyHudConfig(
+            enable_hit_counter=hit_on,
+            enable_progress_bar=bar_on,
+            counter_label_format=counter_fmt,
+            counter_y_ratio=counter_y,
+            progress_bar_mode=ProgressBarMode(str(self.progress_style_combo.currentData() or "smooth")),
+            delta=round(self.hud_delta_spin.value(), 3),
+            tight_trim_enabled=tight_on,
+            loop_audio_polish=tight_on,
+            enable_smash_sfx=sfx_on,
+            export_youtube_metadata=yt_on,
+            best_moment_note=self.best_moment_edit.text().strip(),
+            publish_max_per_day=max_per_day,
         )
 
     def _set_status(self, message: str, tone: str = "info") -> None:
@@ -1343,6 +1501,17 @@ class ClipGenerationDialog(QDialog):
             self.composition_button,
             self.effects_button,
             self.text_overlays_button,
+            self.hit_counter_checkbox,
+            self.hit_position_combo,
+            self.hit_label_combo,
+            self.progress_bar_checkbox,
+            self.progress_style_combo,
+            self.hud_delta_spin,
+            self.tight_trim_checkbox,
+            self.smash_sfx_checkbox,
+            self.yt_metadata_checkbox,
+            self.publish_pace_combo,
+            self.best_moment_edit,
             self.studio_button,
             self.browse_button,
             self.edit_output_text_button,
@@ -1361,6 +1530,7 @@ class ClipGenerationDialog(QDialog):
             self.text_overlays_button.setEnabled(has_selected)
             self.edit_clip_text_button.setEnabled(has_selected)
             self.studio_button.setEnabled(has_selected)
+            self._sync_rally_hud_controls()
             has_item = self.output_list.currentItem() is not None
             self.delete_output_button.setEnabled(has_item)
             self.edit_output_text_button.setEnabled(has_item and self.play_button.isEnabled())
@@ -1391,6 +1561,12 @@ class ClipGenerationDialog(QDialog):
             self.play_button.setEnabled(False)
             self.edit_output_text_button.setEnabled(False)
             self.delete_output_button.setEnabled(False)
+            self.copy_yt_title_button.setEnabled(False)
+        self._refresh_publish_plan_button()
+
+    def _refresh_publish_plan_button(self) -> None:
+        folder = Path(self.output_directory.text()).expanduser().resolve()
+        self.open_publish_plan_button.setEnabled((folder / "publish_schedule.md").is_file())
 
     def _output_selected(self, current: QListWidgetItem | None, _previous: QListWidgetItem | None) -> None:
         self.preview_player.stop()
@@ -1399,11 +1575,13 @@ class ClipGenerationDialog(QDialog):
             self.play_button.setEnabled(False)
             self.edit_output_text_button.setEnabled(False)
             self.delete_output_button.setEnabled(False)
+            self.copy_yt_title_button.setEnabled(False)
             return
         output = self._outputs_by_path.get(current.data(Qt.ItemDataRole.UserRole))
         if output is None:
             self.edit_output_text_button.setEnabled(False)
             self.delete_output_button.setEnabled(False)
+            self.copy_yt_title_button.setEnabled(False)
             return
         self.delete_output_button.setEnabled(self.worker is None)
         if output.file_path.is_file():
@@ -1414,10 +1592,16 @@ class ClipGenerationDialog(QDialog):
             self.preview_player.setSource(QUrl())
             self.play_button.setEnabled(False)
             self.edit_output_text_button.setEnabled(False)
+        from sports_shorts.rally_hud.hook_generator import YouTubeMetadataPack
+
+        yt_pack = YouTubeMetadataPack.load_for_video(output.file_path) if output.file_path.is_file() else None
+        self.copy_yt_title_button.setEnabled(yt_pack is not None)
         audio_text = f" · {output.audio_codec}" if output.audio_codec else " · no audio"
-        self.output_details.setText(
-            f"{output.video_codec}{audio_text} · {output.frame_rate or 'source'} fps\n{output.file_path}"
-        )
+        details = f"{output.video_codec}{audio_text} · {output.frame_rate or 'source'} fps\n{output.file_path}"
+        if yt_pack is not None:
+            details += f"\nYT Title: {yt_pack.primary_title}"
+        self.output_details.setText(details)
+        self._refresh_publish_plan_button()
 
     def _delete_selected_output(self) -> None:
         if self.worker is not None:
@@ -1464,6 +1648,37 @@ class ClipGenerationDialog(QDialog):
         folder = Path(self.output_directory.text()).expanduser().resolve()
         folder.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+
+    def _copy_selected_yt_title(self) -> None:
+        current = self.output_list.currentItem()
+        if current is None:
+            return
+        output = self._outputs_by_path.get(current.data(Qt.ItemDataRole.UserRole))
+        if output is None or not output.file_path.is_file():
+            return
+        from sports_shorts.rally_hud.hook_generator import YouTubeMetadataPack
+
+        yt_pack = YouTubeMetadataPack.load_for_video(output.file_path)
+        if yt_pack is None:
+            return
+        clipboard = QApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(yt_pack.primary_title)
+        self._set_status(tr(f"Copied YouTube title: {yt_pack.primary_title}"), tone="success")
+
+    def _open_publish_plan(self) -> None:
+        folder = Path(self.output_directory.text()).expanduser().resolve()
+        plan_md = folder / "publish_schedule.md"
+        if plan_md.is_file():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(plan_md)))
+        else:
+            self._set_status(tr("No upload schedule found yet. Enable 'YT Titles & Plan' and export."), tone="info")
+
+    def _open_player_market(self) -> None:
+        from sports_shorts.ui.player_market_dialog import PlayerMarketDialog
+
+        folder = Path(self.output_directory.text()).expanduser().resolve()
+        PlayerMarketDialog(output_directory=folder, parent=self).exec()
 
     def _toggle_preview(self) -> None:
         if self.preview_player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:

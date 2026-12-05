@@ -1,0 +1,87 @@
+{
+  "style_id": "shorts_viral_loop",
+  "name": "Shorts Viral Loop",
+  "description": "High-retention YouTube Shorts loop preset: zero dead-air pre/post roll, no slow-mo replay tail, subtle dynamic punch, crisp Bahnschrift hook, and auto-enabled Tight Cut + Bottom Hit Counter + Upload Plan.",
+  "version": "1.0.0",
+  "schema_version": 1,
+  "category": "viral",
+  "supported_sports": ["badminton", "tennis", "general", "basketball", "football"],
+  "pacing": {
+    "output_mode": "per_candidate",
+    "target_duration_ms": 25000,
+    "min_segment_duration_ms": 2000,
+    "max_segment_duration_ms": 45000,
+    "max_outputs": 6,
+    "pre_roll_ms": 0,
+    "post_roll_ms": 0
+  },
+  "transitions": {
+    "enabled": false,
+    "transition_type": "hard_cut",
+    "duration_ms": 0
+  },
+  "zoom": {
+    "intensity_preset": "subtle",
+    "direction": "pulse",
+    "max_zoom": 1.08
+  },
+  "slow_motion": {
+    "frequency_preset": "off",
+    "factor": 1.0,
+    "curve": "ease_in_out",
+    "low_fps_policy": "clamp_safe"
+  },
+  "typography": {
+    "title_template": "top_headline",
+    "title_animation": "slide",
+    "caption_animation": "pop",
+    "font_family": "Bahnschrift",
+    "title_font_size": 60,
+    "caption_font_size": 44,
+    "text_color": "#FFFFFF",
+    "highlight_color": "#FACC15",
+    "stroke_color": "#0F172A",
+    "stroke_width": 3,
+    "box_color": "#0F172A",
+    "box_opacity": 0.0,
+    "title_anchor_y": 0.145,
+    "caption_anchor_y": 0.80,
+    "enable_title_by_default": false,
+    "default_title_text": ""
+  },
+  "color": {
+    "enabled": true,
+    "preset": "vibrant_court",
+    "contrast": 1.06,
+    "brightness": 0.01,
+    "saturation": 1.12
+  },
+  "audio": {
+    "keep_commentary": true,
+    "gain_db": 0.5,
+    "loudness_normalize": true,
+    "target_lufs": -14.0,
+    "fade_in_ms": 70,
+    "fade_out_ms": 70,
+    "music_asset_path": "",
+    "music_license_attested": false,
+    "music_gain_db": -16.0,
+    "duck_under_commentary": true
+  },
+  "composition": {
+    "aspect_ratio": "9:16",
+    "framing_mode": "smart_track",
+    "background_style": "blur",
+    "low_confidence_fallback": "fit_background",
+    "safe_area_percent": 6,
+    "auto_detect_scoreboard": false,
+    "max_movement_per_second": 0.52,
+    "look_ahead_ms": 420
+  },
+  "intensity": 1.0,
+  "prohibited_effects": [],
+  "required_capabilities": ["audio_stream"],
+  "fallback_notes": "Designed for immediate-action Shorts loops: skips slow-mo replay tails and enables Tight Cut, Bottom Hit Counter, Progress Bar, and YouTube Titles & Upload Plan.",
+  "is_builtin": true,
+  "source_note": "Built-in Shorts retention preset informed by YouTube Shorts watch-time & drop-off best practices."
+}

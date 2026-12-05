@@ -87,6 +87,22 @@ class ClipGenerationService:
         if not source.local_path or not Path(source.local_path).is_file():
             raise ClipGenerationError("The source video is missing or is not a local file.")
 
+        preanalyzed_hits_by_comp_id: dict[str, object] = {}
+        tight_trim_warnings: list[str] = []
+        if config.rally_hud.tight_trim_enabled:
+            from sports_shorts.rally_hud.trim_optimizer import tighten_compositions_with_audio
+
+            if progress:
+                progress(1, "Tightening clip start/end around rally hits…")
+            compositions, preanalyzed_hits_by_comp_id, trim_warns = tighten_compositions_with_audio(
+                source,
+                compositions,
+                config.rally_hud,
+                ffmpeg_path=getattr(self.renderer, "ffmpeg_path", None),
+                cancel_event=cancel_event,
+            )
+            tight_trim_warnings.extend(trim_warns)
+
         if progress:
             progress(2, "Planning vertical framing…")
         default_sport = candidates[0].sport if candidates else None
@@ -107,7 +123,7 @@ class ClipGenerationService:
         )
 
         # Validate Phase 5 editing operations up front before opening a render_jobs row.
-        edit_warnings: list[str] = []
+        edit_warnings: list[str] = list(tight_trim_warnings)
         prepared_by_comp_id: dict[str, PreparedCompositionEdits] = {}
         candidates_map = {item.candidate_id: item for item in candidates}
         if config.edit_plan.has_active_effects:
@@ -210,12 +226,47 @@ class ClipGenerationService:
             }
             if isinstance(self.renderer, FfmpegRenderer):
                 render_kwargs["prepared_edits_by_comp_id"] = prepared_by_comp_id
+                if preanalyzed_hits_by_comp_id:
+                    render_kwargs["preanalyzed_hits_by_comp_id"] = preanalyzed_hits_by_comp_id
+                render_kwargs["sport"] = effective_sport.value
             artifacts = self.renderer.render(
                 source,
                 compositions,
                 config,
                 **render_kwargs,
             )
+            for hud_warn in getattr(self.renderer, "last_hud_warnings", ()):
+                if hud_warn not in edit_warnings:
+                    edit_warnings.append(hud_warn)
+            if config.rally_hud.export_youtube_metadata:
+                yt_packs = getattr(self.renderer, "last_youtube_packs", ())
+                if yt_packs:
+                    from sports_shorts.clips.publish_planner import (
+                        PublishCandidateItem,
+                        merge_and_save_publish_schedule,
+                    )
+
+                    pub_items = [
+                        PublishCandidateItem(
+                            filename=pack.video_filename,
+                            matchup_key=pack.matchup_key,
+                            matchup_display=pack.matchup_display,
+                            hook_style_id=pack.hook_style_id,
+                            recommended_title=pack.primary_title,
+                            duration_s=pack.telemetry.duration_s,
+                            total_hits=pack.telemetry.total_hits,
+                            hashtags=pack.hashtags,
+                        )
+                        for pack in yt_packs
+                    ]
+                    pub_plan, _pub_paths = merge_and_save_publish_schedule(
+                        Path(config.output_directory).expanduser().resolve(),
+                        pub_items,
+                        max_per_day=config.rally_hud.publish_max_per_day,
+                    )
+                    for div_warn in pub_plan.diversity_warnings:
+                        if div_warn not in edit_warnings:
+                            edit_warnings.append(div_warn)
             _check_cancelled(cancel_event)
             _verify_source_hash(source, cancel_event, stat_before=source_stat_before)
             outputs: list[RenderOutput] = []
@@ -353,6 +404,7 @@ def _config_json(config: RenderConfig) -> dict[str, object]:
     values["motion_interpolation"] = config.motion_interpolation.value
     values["composition"] = config.composition.to_dict()
     values["edit_plan"] = config.edit_plan.to_dict()
+    values["rally_hud"] = config.rally_hud.to_dict()
     return values
 
 

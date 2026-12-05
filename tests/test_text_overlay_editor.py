@@ -192,6 +192,14 @@ class TextOverlayEditorTests(unittest.TestCase):
 
         # All 3 required presets (Minimal, Sports Broadcast, Cinematic) exist and restyle cleanly
         self.assertEqual(set(TEXT_LAYOUT_PRESETS.keys()), {"minimal", "sports_broadcast", "cinematic"})
+        # Default Sports Broadcast preset uses borderless Bahnschrift 60px headlines with 3px outline/shadow
+        self.assertEqual(layers[1].font_family, "Bahnschrift")
+        self.assertEqual(layers[1].font_size, 60)
+        self.assertAlmostEqual(layers[1].box_opacity, 0.0)
+        self.assertEqual(layers[1].stroke_width, 3)
+        self.assertEqual(layers[1].shadow_offset, 3)
+        self.assertIs(layers[1].animation, TextAnimation.SLIDE)
+        self.assertIs(layers[1].exit_animation, TextAnimation.FADE)
         minimal = apply_preset_to_layers(layers, "minimal")
         self.assertAlmostEqual(minimal[0].box_opacity, 0.0)
         self.assertIs(minimal[0].animation, TextAnimation.FADE)
@@ -248,6 +256,9 @@ class TextOverlayEditorTests(unittest.TestCase):
             dlg._load_default_sequence()
             self.assertEqual(dlg.layer_table.rowCount(), 6)
             self.assertEqual(dlg._layers[5].text, "BEST RALLIES · EP. 03")
+            self.assertAlmostEqual(dlg._layers[5].anchor_y or 0.0, 0.80, places=2)
+            self.assertEqual(dlg._layers[1].font_size, 60)
+            self.assertAlmostEqual(dlg._layers[1].box_opacity, 0.0)
 
             # 3. Drag on 9:16 preview moves exact position & Center X snaps back to 50%
             first_id = dlg._layers[0].operation_id

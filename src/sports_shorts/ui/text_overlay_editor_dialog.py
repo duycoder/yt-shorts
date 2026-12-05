@@ -70,10 +70,12 @@ from sports_shorts.editing.planner import prepare_composition_edits
 from sports_shorts.editing.text_presets import (
     DEFAULT_SEQUENCE_LINES,
     DEFAULT_TEXT_FONTS,
+    HOOK_TEMPLATE_CHOICES,
     QUICK_COLOR_SWATCHES,
     TEXT_LAYOUT_PRESETS,
     apply_preset_to_layers,
     build_text_sequence,
+    build_viral_hook_overlays,
     clone_layers_for_clip,
     copy_style_between_layers,
     create_single_text_layer,
@@ -193,6 +195,13 @@ class CreateTextSequenceDialog(QDialog):
         root.addWidget(hint)
 
         form = QFormLayout()
+        self.hook_template_combo = QComboBox()
+        self.hook_template_combo.addItem("Classic Multi-Line Sequence (Default)", "classic")
+        for hook_id, hook_label in HOOK_TEMPLATE_CHOICES:
+            self.hook_template_combo.addItem(hook_label, hook_id)
+        self.hook_template_combo.currentIndexChanged.connect(self._on_hook_template_changed)
+        form.addRow("Hook template", self.hook_template_combo)
+
         self.preset_combo = QComboBox()
         for label, pid in _PRESET_CHOICES:
             self.preset_combo.addItem(label, pid)
@@ -255,6 +264,23 @@ class CreateTextSequenceDialog(QDialog):
             QMessageBox.information(self, tr("Create Text Sequence"), tr("Enter at least one non-empty text line."))
             return
         self.accept()
+
+    def _on_hook_template_changed(self) -> None:
+        hook_id = self.hook_template_id()
+        max_s = max(1.0, self.clip_duration_ms / 1_000.0)
+        examples = {
+            "shot_count_hook": ("26-SHOT RALLY 🔥", "Player A vs Player B"),
+            "climax_hook": ("WAIT FOR SHOT #26 💥", "Player A vs Player B"),
+            "speed_hook": ("0.3s REFLEX BATTLE ⚡", "Player A vs Player B"),
+            "matchup_classic": ("TOURNAMENT 2025", "Player A vs Player B"),
+        }
+        if hook_id in examples:
+            self.lines_edit.setPlainText("\n".join(examples[hook_id]))
+            self.hold_spin.setValue(min(2.6, max_s))
+            self.start_spin.setValue(min(0.1, max(0.0, max_s - 0.5)))
+
+    def hook_template_id(self) -> str:
+        return str(self.hook_template_combo.currentData() or "classic")
 
     def lines(self) -> list[str]:
         return [line.strip() for line in self.lines_edit.toPlainText().splitlines() if line.strip()]
@@ -1733,6 +1759,23 @@ class TextOverlayEditorDialog(QDialog):
         )
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
+        hook_id = dlg.hook_template_id()
+        if hook_id != "classic":
+            raw_lines = dlg.lines()
+            headline = raw_lines[0] if raw_lines else "INCREDIBLE RALLY 🔥"
+            subtitle = raw_lines[1] if len(raw_lines) >= 2 else ""
+            tournament = raw_lines[2] if len(raw_lines) >= 3 else ""
+            self.create_viral_hook(
+                hook_id,
+                headline=headline,
+                subtitle=subtitle,
+                tournament=tournament,
+                preset_id=dlg.preset_id(),
+                start_ms=dlg.start_ms(),
+                hold_duration_ms=dlg.hold_duration_ms(),
+                replace_existing=dlg.replace_existing(),
+            )
+            return
         self.create_sequence(
             dlg.lines(),
             preset_id=dlg.preset_id(),
@@ -1742,6 +1785,49 @@ class TextOverlayEditorDialog(QDialog):
             stacked_overlap=dlg.stacked_overlap(),
             replace_existing=dlg.replace_existing(),
         )
+
+    def create_viral_hook(
+        self,
+        hook_style_id: str,
+        *,
+        headline: str,
+        subtitle: str = "",
+        tournament: str = "",
+        preset_id: str = "sports_broadcast",
+        start_ms: int = 100,
+        hold_duration_ms: int = 2_600,
+        replace_existing: bool = True,
+    ) -> list[TextOverlayOperation]:
+        base_order = 0 if replace_existing else len(self._layers)
+        ref = self._scope_source_reference()
+        created = [
+            replace(op, source_reference=ref)
+            for op in build_viral_hook_overlays(
+                hook_style_id,
+                headline=headline,
+                subtitle=subtitle,
+                tournament=tournament,
+                clip_duration_ms=self._clip_duration_ms,
+                preset_id=preset_id,
+                start_ms=start_ms,
+                hold_duration_ms=hold_duration_ms,
+                base_display_order=base_order,
+            )
+        ]
+        if replace_existing:
+            self._layers = created
+        else:
+            self._layers.extend(created)
+        self._commit_active_scope_layers()
+        if created:
+            self._selected_layer_id = created[0].operation_id
+            preview_t = min(max(0, self._clip_duration_ms - 350), created[0].timeline_start_ms + 400)
+            self.timeline_slider.setValue(preview_t)
+        self._populate_clip_combo()
+        self._refresh_layer_table()
+        self._sync_inspector_from_selected()
+        self._refresh_preview()
+        return created
 
     def _load_default_sequence(self) -> None:
         self.create_sequence(
@@ -1764,6 +1850,7 @@ class TextOverlayEditorDialog(QDialog):
         hold_duration_ms: int = 4_500,
         stacked_overlap: bool = True,
         replace_existing: bool = True,
+        bottom_series_tag: bool = True,
     ) -> list[TextOverlayOperation]:
         base_order = 0 if replace_existing else len(self._layers)
         ref = self._scope_source_reference()
@@ -1778,6 +1865,7 @@ class TextOverlayEditorDialog(QDialog):
                 hold_duration_ms=hold_duration_ms,
                 stacked_overlap=stacked_overlap,
                 base_display_order=base_order,
+                bottom_series_tag=bottom_series_tag,
             )
         ]
         if replace_existing:

@@ -12,7 +12,10 @@ import threading
 import time
 from collections import deque
 from pathlib import Path
-from typing import Callable, Mapping
+from typing import TYPE_CHECKING, Callable, Mapping
+
+if TYPE_CHECKING:
+    from sports_shorts.rally_hud.service import PreparedRallyHud
 
 from sports_shorts.clips.encoders import (
     CPU_FALLBACK_ENCODER,
@@ -142,6 +145,7 @@ class FfmpegRenderer:
         self.command_runner = command_runner or self._run_ffmpeg
         self.encoder_preference = encoder_preference
         self.last_used_encoder: VideoEncoderSelection = CPU_FALLBACK_ENCODER
+        self.last_hud_warnings: tuple[str, ...] = ()
 
     def render(
         self,
@@ -151,6 +155,9 @@ class FfmpegRenderer:
         progress: RenderProgress | None = None,
         cancel_event: threading.Event | None = None,
         prepared_edits_by_comp_id: Mapping[str, PreparedCompositionEdits] | None = None,
+        preanalyzed_hits_by_comp_id: Mapping[str, object] | None = None,
+        sport: str = "badminton",
+        participants: Sequence[str] = (),
     ) -> tuple[RenderedArtifact, ...]:
         if not self.ffmpeg_path:
             raise RenderToolUnavailable(
@@ -197,6 +204,10 @@ class FfmpegRenderer:
             else CPU_FALLBACK_ENCODER
         )
         self.last_used_encoder = active_encoder
+        self.last_hud_warnings = ()
+        self.last_youtube_packs = ()
+        hud_warnings: list[str] = []
+        youtube_packs: list[object] = []
 
         published: list[RenderedArtifact] = []
         try:
@@ -249,6 +260,68 @@ class FfmpegRenderer:
                         and (config.output_frame_rate > source_fps + 1.0 or has_slowmo)
                     )
 
+                    prepared_rally_hud: PreparedRallyHud | None = None
+                    if config.rally_hud.has_any_feature:
+                        from sports_shorts.editing.overlays import broadcast_rects_in_output
+                        from sports_shorts.rally_hud.service import prepare_rally_hud_for_composition
+
+                        protected_boxes = tuple(
+                            (r.x, r.y, r.width, r.height)
+                            for r in broadcast_rects_in_output(composition.output_profile)
+                        )
+                        timed_overlay_boxes = (
+                            tuple(
+                                (
+                                    ov.x,
+                                    ov.y,
+                                    ov.width,
+                                    ov.height,
+                                    ov.start_ms / 1_000.0,
+                                    ov.end_ms / 1_000.0,
+                                )
+                                for ov in prepared_edits.placed_overlays
+                            )
+                            if prepared_edits is not None
+                            else ()
+                        )
+                        overlay_text_lines = (
+                            tuple(" ".join(ov.lines) for ov in prepared_edits.placed_overlays if ov.lines)
+                            if prepared_edits is not None
+                            else ()
+                        )
+                        pre_hits = (
+                            preanalyzed_hits_by_comp_id.get(composition.composition_id)
+                            if preanalyzed_hits_by_comp_id is not None
+                            else None
+                        )
+                        if progress:
+                            progress(
+                                int((index / len(compositions)) * 95),
+                                "Analyzing rally audio hits & preparing HUD…",
+                            )
+                        prepared_rally_hud = prepare_rally_hud_for_composition(
+                            source=source,
+                            source_path=source_path,
+                            composition=composition,
+                            config=config.rally_hud,
+                            staging_dir=staging,
+                            output_stem=final_path.stem,
+                            output_directory=output_directory,
+                            render_duration_ms=render_duration_ms,
+                            ffmpeg_path=self.ffmpeg_path,
+                            protected_rects=protected_boxes,
+                            timed_protected_rects=timed_overlay_boxes,
+                            preanalyzed_hits=pre_hits,
+                            clip_index=index,
+                            text_overlay_lines=overlay_text_lines,
+                            participants=participants,
+                            sport=sport,
+                            cancel_event=cancel_event,
+                        )
+                        hud_warnings.extend(prepared_rally_hud.warnings)
+                        if prepared_rally_hud.youtube_metadata is not None:
+                            youtube_packs.append(prepared_rally_hud.youtube_metadata)
+
                     if use_optical_flow and config.output_frame_rate is not None:
                         active_encoder = self._render_with_optical_flow(
                             source_path=source_path,
@@ -265,6 +338,7 @@ class FfmpegRenderer:
                             active_encoder=active_encoder,
                             cancel_event=cancel_event,
                             item_progress=item_progress,
+                            prepared_rally_hud=prepared_rally_hud,
                         )
                         self.last_used_encoder = active_encoder
                     else:
@@ -279,6 +353,7 @@ class FfmpegRenderer:
                             overlay_png_paths=tuple(overlay_paths),
                             encoder=active_encoder,
                             source_fps=source.metadata.frame_rate,
+                            prepared_rally_hud=prepared_rally_hud,
                         )
                         command = _externalize_long_filter_graph(
                             command,
@@ -314,6 +389,7 @@ class FfmpegRenderer:
                                 overlay_png_paths=tuple(overlay_paths),
                                 encoder=CPU_FALLBACK_ENCODER,
                                 source_fps=source.metadata.frame_rate,
+                                prepared_rally_hud=prepared_rally_hud,
                             )
                             fallback_command = _externalize_long_filter_graph(
                                 fallback_command,
@@ -354,6 +430,8 @@ class FfmpegRenderer:
                     if progress:
                         progress(95 + int(5 * (index + 1) / len(compositions)), "Publishing completed MP4 files…")
 
+            self.last_hud_warnings = tuple(dict.fromkeys(hud_warnings))
+            self.last_youtube_packs = tuple(youtube_packs)
             return tuple(published)
         except Exception:
             self.remove_artifacts(tuple(published))
@@ -376,6 +454,7 @@ class FfmpegRenderer:
         active_encoder: VideoEncoderSelection,
         cancel_event: threading.Event | None,
         item_progress: RenderProgress,
+        prepared_rally_hud: PreparedRallyHud | None = None,
     ) -> VideoEncoderSelection:
         """3-stage multi-core Optical Flow render: native-crop proxy -> parallel MCI -> crisp upscale & overlays."""
         has_effects = prepared_edits is not None and prepared_edits.effective_plan.has_active_effects
@@ -490,6 +569,7 @@ class FfmpegRenderer:
                     source_has_audio=has_audio,
                     output_frame_rate=target_fps,
                     overlay_png_paths=overlay_paths,
+                    prepared_rally_hud=prepared_rally_hud,
                 )
                 cmd = [
                     self.ffmpeg_path,
@@ -512,6 +592,25 @@ class FfmpegRenderer:
                 else:
                     cmd.append("-an")
             else:
+                if prepared_rally_hud is not None and prepared_rally_hud.config.is_enabled:
+                    from sports_shorts.rally_hud.progress_bar import build_rally_hud_filter_stages
+
+                    post_filters = [f"[0:v]scale={out_w}:{out_h}:flags=lanczos,fps=fps={target_fps}[vpre_hud]"]
+                    hud_stages, hud_lbl = build_rally_hud_filter_stages(
+                        "[vpre_hud]",
+                        output_width=out_w,
+                        output_height=out_h,
+                        duration_s=max(0.05, render_duration_ms / 1_000.0),
+                        config=prepared_rally_hud.config,
+                        ass_path=prepared_rally_hud.ass_path,
+                        hit_timestamps=prepared_rally_hud.hit_timestamps,
+                        fps=float(target_fps),
+                    )
+                    post_filters.extend(hud_stages)
+                    post_filters.append(f"{hud_lbl}format=yuv420p,setsar=1[vfinal]")
+                    post_fc = ";".join(post_filters)
+                else:
+                    post_fc = f"[0:v]scale={out_w}:{out_h}:flags=lanczos,fps=fps={target_fps},format=yuv420p,setsar=1[vfinal]"
                 cmd = [
                     self.ffmpeg_path,
                     "-hide_banner",
@@ -522,7 +621,7 @@ class FfmpegRenderer:
                     "0",
                     *base_inputs,
                     "-filter_complex",
-                    f"[0:v]scale={out_w}:{out_h}:flags=lanczos,fps=fps={target_fps},format=yuv420p,setsar=1[vfinal]",
+                    post_fc,
                     "-map",
                     "[vfinal]",
                     *enc.ffmpeg_args,
@@ -588,6 +687,7 @@ class FfmpegRenderer:
         overlay_png_paths: tuple[Path, ...] = (),
         encoder: VideoEncoderSelection = CPU_FALLBACK_ENCODER,
         source_fps: float | None = None,
+        prepared_rally_hud: PreparedRallyHud | None = None,
     ) -> list[str]:
         active_segments = (
             prepared_edits.composition.segments
@@ -606,6 +706,7 @@ class FfmpegRenderer:
                 segment_bindings=segment_bindings,
                 source_input_count=source_input_count,
                 source_fps=source_fps,
+                prepared_rally_hud=prepared_rally_hud,
             )
             args = [
                 ffmpeg_path,
@@ -691,6 +792,57 @@ class FfmpegRenderer:
         else:
             video_label = "[vcat]"
 
+        if prepared_rally_hud is not None and prepared_rally_hud.config.is_enabled:
+            from sports_shorts.rally_hud.progress_bar import build_rally_hud_filter_stages
+
+            out_w = int(composition.output_profile.get("width", 1080))
+            out_h = int(composition.output_profile.get("height", 1920))
+            hud_fps = float(output_frame_rate or source_fps or 30.0)
+            hud_stages, hud_lbl = build_rally_hud_filter_stages(
+                video_label,
+                output_width=out_w,
+                output_height=out_h,
+                duration_s=max(0.05, composition.duration_ms / 1_000.0),
+                config=prepared_rally_hud.config,
+                ass_path=prepared_rally_hud.ass_path,
+                hit_timestamps=prepared_rally_hud.hit_timestamps,
+                fps=hud_fps,
+            )
+            filters.extend(hud_stages)
+            video_label = hud_lbl
+
+        audio_label = "[acat]"
+        sfx_input_args: list[str] = []
+        if (
+            has_audio
+            and prepared_rally_hud is not None
+            and prepared_rally_hud.smash_sfx_wav_path is not None
+            and prepared_rally_hud.smash_sfx_wav_path.is_file()
+        ):
+            sfx_idx = source_input_count
+            sfx_input_args = ["-i", str(prepared_rally_hud.smash_sfx_wav_path.resolve())]
+            filters.append(
+                f"[acat]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[acat_norm]"
+            )
+            filters.append(
+                f"[acat_norm][{sfx_idx}:a:0]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+                "alimiter=limit=0.95:attack=5:release=50[acat_sfx]"
+            )
+            audio_label = "[acat_sfx]"
+        if (
+            has_audio
+            and prepared_rally_hud is not None
+            and prepared_rally_hud.config.loop_audio_polish
+        ):
+            dur_s = max(0.05, composition.duration_ms / 1_000.0)
+            if dur_s >= 0.40:
+                loop_d = min(0.070, dur_s / 6.0)
+                filters.append(
+                    f"{audio_label}afade=t=in:st=0:d={loop_d:.3f},"
+                    f"afade=t=out:st={max(0.0, dur_s - loop_d):.3f}:d={loop_d:.3f}[acat_loop]"
+                )
+                audio_label = "[acat_loop]"
+
         args = [
             ffmpeg_path,
             "-hide_banner",
@@ -700,6 +852,7 @@ class FfmpegRenderer:
             "-threads",
             "0",
             *source_input_args,
+            *sfx_input_args,
             "-filter_complex",
             ";".join(filters),
             "-map",
@@ -707,7 +860,7 @@ class FfmpegRenderer:
             *encoder.ffmpeg_args,
         ]
         if has_audio:
-            args.extend(["-map", "[acat]", "-c:a", "aac", "-b:a", "160k"])
+            args.extend(["-map", audio_label, "-c:a", "aac", "-b:a", "160k"])
         else:
             args.append("-an")
         args.extend(

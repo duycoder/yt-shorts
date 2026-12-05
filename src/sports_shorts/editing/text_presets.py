@@ -46,6 +46,13 @@ DEFAULT_SEQUENCE_LINES: tuple[str, ...] = (
     "BEST RALLIES · EP. 03",
 )
 
+HOOK_TEMPLATE_CHOICES: tuple[tuple[str, str], ...] = (
+    ("shot_count_hook", "Shot-Count Hook (e.g. 26-SHOT RALLY 🔥)"),
+    ("climax_hook", "Climax Teaser Hook (e.g. WAIT FOR SHOT #26 💥)"),
+    ("speed_hook", "Reflex Speed Hook (e.g. 0.3s REFLEX BATTLE ⚡)"),
+    ("matchup_classic", "Classic Matchup Stack (Snappy 2.8s)"),
+)
+
 
 @dataclass(frozen=True, slots=True)
 class TextLayoutPreset:
@@ -79,10 +86,10 @@ TEXT_LAYOUT_PRESETS: dict[str, TextLayoutPreset] = {
     "sports_broadcast": TextLayoutPreset(
         preset_id="sports_broadcast",
         name="Sports Broadcast",
-        description="Bold uppercase sports typography with dark translucent badge & gold accents.",
+        description="Clean borderless Bahnschrift 60px sports typography with crisp outline, drop shadow & gold accents.",
         font_family="Bahnschrift",
-        secondary_font_family="Segoe UI",
-        base_font_size=50,
+        secondary_font_family="Bahnschrift",
+        base_font_size=60,
         bold=True,
         italic=False,
         text_color="#FFFFFF",
@@ -93,7 +100,7 @@ TEXT_LAYOUT_PRESETS: dict[str, TextLayoutPreset] = {
         shadow_color="#000000",
         shadow_offset=3,
         box_color="#0F172A",
-        box_opacity=0.72,
+        box_opacity=0.0,
         text_opacity=1.0,
         letter_spacing=2.0,
         alignment=TextAlignment.CENTER,
@@ -221,15 +228,18 @@ def build_text_sequence(
     preset_id: str = "sports_broadcast",
     start_ms: int = 200,
     stagger_ms: int = 350,
-    hold_duration_ms: int = 4_000,
+    hold_duration_ms: int = 4_500,
     stacked_overlap: bool = True,
     base_display_order: int = 0,
+    bottom_series_tag: bool = False,
 ) -> list[TextOverlayOperation]:
     """Create an ordered sequence of independently editable text layers in upper-center layout.
 
     When ``stacked_overlap=True``, items stagger in sequentially and remain stacked together
-    in the upper-center zone (above the main action). When ``stacked_overlap=False``, items
-    appear one after another at the same upper-center anchor.
+    in the upper-center zone (above the main action). When ``bottom_series_tag=True``, a trailing
+    ``series_tag`` (e.g., ``BEST RALLIES · EP. 01``) is anchored cleanly near the lower court
+    (``anchor_y=0.80``). When ``stacked_overlap=False``, items appear one after another at the
+    same upper-center anchor.
     """
     cleaned = [line.strip() for line in lines if line and line.strip()]
     if not cleaned:
@@ -240,13 +250,19 @@ def build_text_sequence(
     count = len(cleaned)
     results: list[TextOverlayOperation] = []
 
-    # Place sequence cleanly in upper-center inside safe area (Y ~ 0.11 to 0.36), avoiding center athlete zone
-    top_y = 0.115
-    max_span_y = 0.255
-    step_y = min(0.050, max_span_y / max(1, count - 1)) if count > 1 else 0.0
+    roles = [_classify_sequence_line(line, idx, count) for idx, line in enumerate(cleaned)]
+    upper_indices = [
+        idx for idx, r in enumerate(roles) if not (bottom_series_tag and stacked_overlap and r == "series_tag")
+    ]
+    upper_count = max(1, len(upper_indices))
 
-    for idx, line in enumerate(cleaned):
-        role = _classify_sequence_line(line, idx, count)
+    # Place upper stack cleanly in upper-center inside safe area (Y ~ 0.145 to 0.268 for 4 lines), avoiding athlete zone
+    top_y = 0.145
+    max_span_y = 0.245
+    step_y = min(0.041, max_span_y / max(1, upper_count - 1)) if upper_count > 1 else 0.0
+
+    upper_slot = 0
+    for idx, (line, role) in enumerate(zip(cleaned, roles, strict=True)):
         font_size, font_family, color, letter_sp, italic, box_op = _role_styling(preset, role)
 
         if stacked_overlap:
@@ -257,7 +273,11 @@ def build_text_sequence(
             if item_end <= item_start:
                 item_start = max(0, safe_clip_ms - 400)
                 item_end = safe_clip_ms
-            anchor_y = round(min(0.42, top_y + idx * step_y), 4)
+            if bottom_series_tag and role == "series_tag":
+                anchor_y = 0.80
+            else:
+                anchor_y = round(min(0.42, top_y + upper_slot * step_y), 4)
+                upper_slot += 1
         else:
             slot = max(400, min(hold_duration_ms, (safe_clip_ms - start_ms) // max(1, count)))
             item_start = min(start_ms + idx * slot, max(0, safe_clip_ms - 350))
@@ -301,6 +321,164 @@ def build_text_sequence(
             )
         )
     return results
+
+
+def build_viral_hook_overlays(
+    hook_style_id: str,
+    *,
+    headline: str,
+    subtitle: str = "",
+    tournament: str = "",
+    clip_duration_ms: int = 10_000,
+    preset_id: str = "sports_broadcast",
+    start_ms: int = 100,
+    hold_duration_ms: int = 2_600,
+    base_display_order: int = 0,
+) -> list[TextOverlayOperation]:
+    """Create a punchy 2.6s Frame-1 visual hook so consecutive Shorts never share an identical opening.
+
+    Anchored cleanly in the upper safe zone (`Y = 14%..23%`) to keep the action court clear and
+    stay 100% separate from the bottom-safe-zone Rally Hit Counter (`Y = 68%`).
+    """
+    preset = get_text_preset(preset_id)
+    safe_clip_ms = max(1_000, clip_duration_ms)
+    clamped_start = min(max(0, start_ms), max(0, safe_clip_ms - 400))
+    clamped_end = min(safe_clip_ms, max(clamped_start + 500, clamped_start + hold_duration_ms))
+
+    style_key = hook_style_id.strip().lower()
+    if style_key == "matchup_classic":
+        lines = [part for part in (tournament, headline, subtitle) if part and part.strip()]
+        return build_text_sequence(
+            lines or [headline or "HIGHLIGHT"],
+            clip_duration_ms=safe_clip_ms,
+            preset_id=preset_id,
+            start_ms=clamped_start,
+            stagger_ms=220,
+            hold_duration_ms=min(2_800, hold_duration_ms + 200),
+            stacked_overlap=True,
+            base_display_order=base_display_order,
+        )
+
+    palette = {
+        "shot_count_hook": ("#FACC15", "#FFFFFF", TextAnimation.POP),
+        "climax_hook": ("#EF4444", "#FACC15", TextAnimation.SCALE),
+        "speed_hook": ("#38BDF8", "#FFFFFF", TextAnimation.SLIDE),
+    }
+    head_color, sub_color, enter_anim = palette.get(
+        style_key,
+        (preset.accent_color, preset.text_color, preset.enter_animation),
+    )
+
+    layers: list[TextOverlayOperation] = []
+    order = base_display_order
+    if tournament.strip():
+        layers.append(
+            TextOverlayOperation(
+                operation_id=new_text_layer_id(),
+                timeline_start_ms=clamped_start,
+                timeline_end_ms=clamped_end,
+                text=tournament.strip()[:100],
+                template=TextTemplate.TOP_HEADLINE,
+                verified_by_user=True,
+                font_family=preset.secondary_font_family,
+                font_size=max(28, round(preset.base_font_size * 0.54)),
+                text_color=preset.muted_color,
+                stroke_color=preset.stroke_color,
+                stroke_width=preset.stroke_width,
+                shadow_color=preset.shadow_color,
+                shadow_offset=preset.shadow_offset,
+                box_color=preset.box_color,
+                box_opacity=0.0,
+                anchor_x=0.50,
+                anchor_y=0.115,
+                animation=TextAnimation.FADE,
+                enabled=True,
+                bold=True,
+                italic=False,
+                alignment=TextAlignment.CENTER,
+                letter_spacing=3.0,
+                text_opacity=0.95,
+                exit_animation=TextAnimation.FADE,
+                enter_duration_ms=200,
+                exit_duration_ms=220,
+                free_position=True,
+                display_order=order,
+            )
+        )
+        order += 1
+
+    layers.append(
+        TextOverlayOperation(
+            operation_id=new_text_layer_id(),
+            timeline_start_ms=clamped_start,
+            timeline_end_ms=clamped_end,
+            text=(headline.strip() or "INCREDIBLE RALLY 🔥")[:100],
+            template=TextTemplate.TOP_HEADLINE,
+            verified_by_user=True,
+            font_family=preset.font_family,
+            font_size=min(96, max(52, round(preset.base_font_size * 1.15))),
+            text_color=head_color,
+            stroke_color=preset.stroke_color,
+            stroke_width=max(3, preset.stroke_width),
+            shadow_color=preset.shadow_color,
+            shadow_offset=max(3, preset.shadow_offset),
+            box_color=preset.box_color,
+            box_opacity=0.0,
+            anchor_x=0.50,
+            anchor_y=0.165 if tournament.strip() else 0.145,
+            animation=enter_anim,
+            enabled=True,
+            bold=True,
+            italic=False,
+            alignment=TextAlignment.CENTER,
+            letter_spacing=2.5,
+            text_opacity=1.0,
+            exit_animation=TextAnimation.FADE,
+            enter_duration_ms=240,
+            exit_duration_ms=220,
+            free_position=True,
+            display_order=order,
+        )
+    )
+    order += 1
+
+    if subtitle.strip():
+        sub_start = min(clamped_start + 180, max(clamped_start, clamped_end - 400))
+        layers.append(
+            TextOverlayOperation(
+                operation_id=new_text_layer_id(),
+                timeline_start_ms=sub_start,
+                timeline_end_ms=clamped_end,
+                text=subtitle.strip()[:120],
+                template=TextTemplate.TOP_HEADLINE,
+                verified_by_user=True,
+                font_family=preset.secondary_font_family,
+                font_size=max(32, round(preset.base_font_size * 0.68)),
+                text_color=sub_color,
+                stroke_color=preset.stroke_color,
+                stroke_width=preset.stroke_width,
+                shadow_color=preset.shadow_color,
+                shadow_offset=preset.shadow_offset,
+                box_color=preset.box_color,
+                box_opacity=0.0,
+                anchor_x=0.50,
+                anchor_y=0.220 if tournament.strip() else 0.200,
+                animation=TextAnimation.SLIDE,
+                enabled=True,
+                bold=True,
+                italic=False,
+                alignment=TextAlignment.CENTER,
+                letter_spacing=1.5,
+                text_opacity=0.98,
+                exit_animation=TextAnimation.FADE,
+                enter_duration_ms=220,
+                exit_duration_ms=220,
+                free_position=True,
+                display_order=order,
+            )
+        )
+
+    return layers
 
 
 def apply_preset_to_layers(
@@ -441,7 +619,7 @@ def _role_styling(
         )
     if role == "connector":
         return (
-            max(22, round(base * 0.62)),
+            max(22, round(base * 0.56)),
             preset.secondary_font_family,
             preset.accent_color,
             min(10.0, preset.letter_spacing + 2.0),
@@ -450,7 +628,7 @@ def _role_styling(
         )
     if role == "score":
         return (
-            max(26, round(base * 0.76)),
+            max(26, round(base * 0.72)),
             preset.secondary_font_family,
             preset.muted_color,
             preset.letter_spacing + 1.0,
@@ -459,7 +637,7 @@ def _role_styling(
         )
     if role == "series_tag":
         return (
-            max(24, round(base * 0.66)),
+            max(24, round(base * 0.62)),
             preset.secondary_font_family,
             preset.accent_color,
             min(12.0, preset.letter_spacing + 2.5),
@@ -468,7 +646,7 @@ def _role_styling(
         )
     # headline (e.g., player/team names or main title)
     return (
-        min(120, max(28, round(base * 1.08))),
+        min(120, max(28, base)),
         preset.font_family,
         preset.text_color,
         preset.letter_spacing,
